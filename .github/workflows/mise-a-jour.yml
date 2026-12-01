@@ -1,0 +1,63 @@
+name: Mise à jour automatique du site
+
+# Tous les jours : récupère les derniers résultats du scan (dépôt exoplanets),
+# classe tout seul les nouveaux candidats, fabrique leurs graphiques,
+# régénère index.html et publie. Rien à faire à la main.
+# Pour lancer tout de suite : onglet Actions > ce workflow > Run workflow.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mise-a-jour-site
+  cancel-in-progress: false
+
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Récupérer le site
+        uses: actions/checkout@v5
+
+      - name: Récupérer les résultats du scan
+        uses: actions/checkout@v5
+        with:
+          repository: as9ardth0r/exoplanets
+          path: exoplanets
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: pip install lightkurve pandas astropy astroquery pillow matplotlib
+
+      - name: Tri (les TOI connues de la NASA sont classées d'office)
+        working-directory: exoplanets
+        run: python3 trier_tous_secteurs.py --verdicts ../verdicts.csv
+
+      - name: Classement automatique des nouveaux candidats + graphiques
+        working-directory: exoplanets
+        run: python3 verdict_auto.py --verdicts ../verdicts.csv --raw-dir ../raw --max 40 --images-manquantes
+
+      - name: Régénérer le site
+        run: python3 generer_site.py --resultats "exoplanets/resultats_S*.csv" --raw-dir raw
+
+      - name: Publier
+        run: |
+          git config user.name "site-bot"
+          git config user.email "site-bot@users.noreply.github.com"
+          git add index.html verdicts.csv assets/crop
+          if git diff --staged --quiet; then
+            echo "Rien de nouveau aujourd'hui."
+            exit 0
+          fi
+          N=$(($(wc -l < verdicts.csv) - 1))
+          git commit -m "Mise à jour automatique : $N verdicts"
+          git push
