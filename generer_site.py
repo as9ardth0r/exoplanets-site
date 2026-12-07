@@ -31,7 +31,7 @@ import re
 import sys
 from PIL import Image
 
-CROP_DEFAUT = (0, 550, 1350, 1150)  # panneau "cycle complet"
+CROP_DEFAUT = (0, 555, 1350, 1100)  # panneau "cycle complet"
 
 
 def charger_resultats(pattern):
